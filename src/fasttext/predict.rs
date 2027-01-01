@@ -1,7 +1,6 @@
 use std::io::{BufReader, Read, Seek, SeekFrom};
 
 use crate::args::LossName;
-use crate::dictionary::EOS;
 use crate::error::{FastTextError, Result};
 use crate::loss::find_k_best;
 use crate::matrix::Matrix;
@@ -25,20 +24,15 @@ impl FastText {
         // Negative threshold treated as 0
         let effective_threshold = threshold.max(0.0);
 
-        // Tokenise into word (subword) IDs (no EOS from get_line_from_str).
+        // End the line with EOS to match C++ predictLine behavior: when reading
+        // from a stream the newline character produces an EOS token that is
+        // included in the hidden-representation average and in the word n-grams.
         let mut words: Vec<i32> = Vec::new();
         let mut labels: Vec<i32> = Vec::new();
-        self.dict.get_line_from_str(text, &mut words, &mut labels);
+        self.dict
+            .get_line_from_str_with_eos(text, &mut words, &mut labels);
         if words.is_empty() {
             return Vec::new();
-        }
-
-        // Append EOS token to match C++ predictLine behavior: when reading
-        // from a stream the newline character produces an EOS token that is
-        // included in the hidden-representation average.
-        let eos_id = self.dict.get_id(EOS);
-        if let Some(eos_id) = eos_id {
-            words.push(eos_id);
         }
 
         self.predict_words_internal(&words, k, effective_threshold)
@@ -53,11 +47,10 @@ impl FastText {
     ///
     /// Unlike [`Self::predict`], this method does **not** automatically append the
     /// EOS token (`</s>`).  If you want results identical to `predict(text, …)`,
-    /// you must append the EOS token ID yourself before calling this method:
+    /// tokenize with `Dictionary::get_line_from_str_with_eos`:
     ///
     /// ```text
-    /// let eos_id = model.dict().get_id("</s>");
-    /// if let Some(eos_id) = eos_id { words.push(eos_id); }
+    /// model.dict().get_line_from_str_with_eos(text, &mut words, &mut labels);
     /// let preds = model.predict_on_words(&words, k, threshold);
     /// ```
     ///

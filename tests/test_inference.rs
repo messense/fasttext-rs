@@ -407,6 +407,50 @@ fn test_predict_on_words_matches_predict() {
     }
 }
 
+#[test]
+fn test_text_and_training_lines_share_eos_ngrams() {
+    let path = write_temp_file(&supervised_train_data());
+    let mut args = Args::default();
+    args.input = path.clone();
+    args.output = std::path::PathBuf::from(if cfg!(windows) { "NUL" } else { "/dev/null" });
+    args.apply_supervised_defaults();
+    args.dim = 10;
+    args.epoch = 5;
+    args.min_count = 1;
+    args.word_ngrams = 2;
+    args.bucket = 1000;
+    args.thread = 1;
+    let model = FastText::train(args).expect("Training should succeed");
+    std::fs::remove_file(&path).ok();
+
+    for input in ["basketball", "apple orange", "recipe unseen", "team </s>"] {
+        let (mut words, mut labels) = (Vec::new(), Vec::new());
+        let line = format!("{input}\n");
+        model
+            .dict()
+            .get_line(&mut line.as_bytes(), &mut words, &mut labels, &mut false);
+
+        let from_text = model.predict(input, 2, 0.0);
+        let from_line = model.predict_on_words(&words, 2, 0.0);
+        assert_eq!(from_text.len(), 2);
+        for (text, line) in from_text.iter().zip(&from_line) {
+            assert_eq!(text.label, line.label, "'{input}'");
+            assert_eq!(text.prob.to_bits(), line.prob.to_bits(), "'{input}'");
+        }
+
+        let mut mean = vec![0.0f32; 10];
+        for &id in &words {
+            for (sum, value) in mean.iter_mut().zip(model.input_matrix().row(id as i64)) {
+                *sum += value;
+            }
+        }
+        for sum in &mut mean {
+            *sum /= words.len() as f32;
+        }
+        assert_eq!(model.get_sentence_vector(input), mean, "'{input}'");
+    }
+}
+
 /// predict_on_words with empty slice returns empty.
 #[test]
 fn test_predict_on_words_empty() {
