@@ -845,6 +845,42 @@ impl Dictionary {
         labels: &mut Vec<i32>,
     ) -> i32 {
         let mut word_hashes: Vec<i32> = Vec::new();
+        let ntokens = self.read_tokens_from_str(input, words, labels, &mut word_hashes);
+        self.add_word_ngrams(words, &word_hashes, self.args.word_ngrams);
+        ntokens
+    }
+
+    pub fn get_line_from_str_with_eos(
+        &self,
+        input: &str,
+        words: &mut Vec<i32>,
+        labels: &mut Vec<i32>,
+    ) -> i32 {
+        let mut word_hashes: Vec<i32> = Vec::new();
+        let mut ntokens = self.read_tokens_from_str(input, words, labels, &mut word_hashes);
+        if words.is_empty() {
+            return ntokens;
+        }
+
+        let eos_hash = crate::utils::hash(EOS.as_bytes()) as i32;
+        let ended_by_input = word_hashes.last() == Some(&eos_hash);
+        if !ended_by_input {
+            self.add_subwords(words, EOS, self.get_id(EOS).unwrap_or(-1));
+            word_hashes.push(eos_hash);
+            ntokens += 1;
+        }
+
+        self.add_word_ngrams(words, &word_hashes, self.args.word_ngrams);
+        ntokens
+    }
+
+    fn read_tokens_from_str(
+        &self,
+        input: &str,
+        words: &mut Vec<i32>,
+        labels: &mut Vec<i32>,
+        word_hashes: &mut Vec<i32>,
+    ) -> i32 {
         let mut ntokens: i32 = 0;
 
         words.clear();
@@ -878,7 +914,6 @@ impl Dictionary {
             }
         }
 
-        self.add_word_ngrams(words, &word_hashes, self.args.word_ngrams);
         ntokens
     }
 

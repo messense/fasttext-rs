@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use crate::args::{Args, LossName, ModelName};
-use crate::dictionary::{Dictionary, EntryType, EOS};
+use crate::dictionary::{Dictionary, EntryType};
 use crate::error::{FastTextError, Result};
 use crate::loss::{
     HierarchicalSoftmaxLoss, Loss, LossTables, NegativeSamplingLoss, OneVsAllLoss, SoftmaxLoss,
@@ -493,15 +493,10 @@ impl FastText {
         let mut words: Vec<i32> = Vec::new();
         let mut labels: Vec<i32> = Vec::new();
         self.dict
-            .get_line_from_str(sentence, &mut words, &mut labels);
+            .get_line_from_str_with_eos(sentence, &mut words, &mut labels);
 
         if words.is_empty() {
             return;
-        }
-
-        let eos_id = self.dict.get_id(EOS);
-        if let Some(eos_id) = eos_id {
-            words.push(eos_id);
         }
 
         let count = words.len() as f32;
